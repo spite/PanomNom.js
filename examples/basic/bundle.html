@@ -4,6 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Using the built bundle · PanomNom.js</title>
+    <link rel="icon" href="../../site/icon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="demo.css" />
     <script type="importmap">
       { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
@@ -11,7 +12,11 @@
   </head>
   <body>
     <main>
-      <nav><a href="./">← All examples</a> · <a href="https://github.com/spite/PanomNom.js/blob/master/examples/basic/bundle.html">Source</a></nav>
+      <nav>
+        <a class="brand" href="../../"><img src="../../site/icon.svg" alt="" />PanomNom.js</a>
+        <a href="../../#examples">All examples</a>
+        <a href="https://github.com/spite/PanomNom.js/blob/master/examples/basic/bundle.html">Source</a>
+      </nav>
       <h1>Using the built bundle <code>build/PanomNom.module.js</code></h1>
       <p>The same as <a href="sv-panoid.html">Street View from an id</a>, but importing the built bundle instead of the sources. Run <code>npm run build</code> first.</p>
       <div id="demo"></div>

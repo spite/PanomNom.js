@@ -4,6 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Street View depth · PanomNom.js</title>
+    <link rel="icon" href="../../site/icon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="demo.css" />
     <style>
       .readout {
@@ -26,7 +27,11 @@
   </head>
   <body>
     <main>
-      <nav><a href="./">← All examples</a> · <a href="https://github.com/spite/PanomNom.js/blob/master/examples/basic/sv-depth.html">Source</a></nav>
+      <nav>
+        <a class="brand" href="../../"><img src="../../site/icon.svg" alt="" />PanomNom.js</a>
+        <a href="../../#examples">All examples</a>
+        <a href="https://github.com/spite/PanomNom.js/blob/master/examples/basic/sv-depth.html">Source</a>
+      </nav>
       <h1>Street View depth <code>GoogleStreetViewDepthLoader</code></h1>
       <p>Loads the depth map of a panorama: the distance in metres to the planes Google fitted to the scene, with the sky at <code>Infinity</code>. In 360°, the sphere is pushed out to those distances, and the camera sways a little so you can see the parallax. Flat, the depth map is shown below the panorama: hover it to read the distances. Not every panorama has one: those show as a plain sphere.</p>
       <div id="demo"></div>

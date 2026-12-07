@@ -4,6 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Street View from an id · PanomNom.js</title>
+    <link rel="icon" href="../../site/icon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="demo.css" />
     <script type="importmap">
       { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
@@ -11,7 +12,11 @@
   </head>
   <body>
     <main>
-      <nav><a href="./">← All examples</a> · <a href="https://github.com/spite/PanomNom.js/blob/master/examples/basic/sv-panoid.html">Source</a></nav>
+      <nav>
+        <a class="brand" href="../../"><img src="../../site/icon.svg" alt="" />PanomNom.js</a>
+        <a href="../../#examples">All examples</a>
+        <a href="https://github.com/spite/PanomNom.js/blob/master/examples/basic/sv-panoid.html">Source</a>
+      </nav>
       <h1>Street View from an id <code>GoogleStreetViewLoader.load</code></h1>
       <p>Loads a Street View panorama from its id, stitching the tiles into one equirectangular canvas. Pick a zoom level: each one doubles the size, from 832 × 416 at zoom 1 to 13312 × 6656 at zoom 5.</p>
       <div id="demo"></div>
