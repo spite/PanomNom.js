@@ -85,8 +85,7 @@ class GooglePhotoSphereLoader extends Loader {
     const { tileSize } = this.metadata.tiles;
     const level = levels[zoom];
 
-    this.canvas.width = level.width;
-    this.canvas.height = level.height;
+    this.sizeCanvas(level.width, level.height);
 
     // Derive the grid from the level's real size. Assuming it doubles per zoom
     // overshoots whenever a level is an exact multiple of the tile size, and

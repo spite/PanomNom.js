@@ -1,4 +1,5 @@
 import { PanomNomError, ErrorCodes } from "./errors.js";
+import { withTimeout } from "./timeout.js";
 
 // Undocumented endpoint used by Google Maps itself. The `pb` value is a
 // serialised protobuf; the only part that varies between the panorama types is
@@ -19,25 +20,58 @@ function photometaURL(id, kind) {
   );
 }
 
-async function fetchPhotometa(id, kind, signal) {
-  let res;
+// A metadata request that stalls this long fails as NETWORK.
+const PHOTOMETA_TIMEOUT = 30000;
+
+async function fetchPhotometa(id, kind, signal, timeout = PHOTOMETA_TIMEOUT) {
+  const request = withTimeout(signal, timeout);
   try {
-    res = await fetch(photometaURL(id, kind), { signal });
-  } catch (e) {
-    if (signal?.aborted) throw signal.reason;
-    throw new PanomNomError(
+    return await requestPhotometa(id, kind, signal, request.signal, timeout);
+  } finally {
+    request.clear();
+  }
+}
+
+async function requestPhotometa(id, kind, signal, request, timeout) {
+  const failed = (e) => {
+    if (signal?.aborted) return signal.reason;
+    return new PanomNomError(
       ErrorCodes.NETWORK,
-      `photometa request for "${id}" did not reach Google`,
+      request.aborted
+        ? `photometa request for "${id}" took longer than ${timeout} ms`
+        : `photometa request for "${id}" did not reach Google`,
       { cause: e }
     );
+  };
+
+  let res;
+  try {
+    res = await fetch(photometaURL(id, kind), { signal: request });
+  } catch (e) {
+    throw failed(e);
+  }
+  if (res.status === 429) {
+    const error = new PanomNomError(
+      ErrorCodes.RATE_LIMITED,
+      `Google is rate limiting photometa requests (HTTP 429). Wait a few minutes.`
+    );
+    error.status = res.status;
+    throw error;
   }
   if (!res.ok) {
-    throw new PanomNomError(
+    const error = new PanomNomError(
       ErrorCodes.BAD_METADATA,
       `photometa request for "${id}" failed with ${res.status}`
     );
+    error.status = res.status;
+    throw error;
   }
-  const text = await res.text();
+  let text;
+  try {
+    text = await res.text();
+  } catch (e) {
+    throw failed(e);
+  }
   // The response is prefixed with an anti-JSON-hijacking guard: )]}'
   try {
     return JSON.parse(text.slice(4));

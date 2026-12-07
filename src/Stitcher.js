@@ -1,4 +1,5 @@
 import { PanomNomError, ErrorCodes } from "./errors.js";
+import { withTimeout } from "./timeout.js";
 
 // Google rate-limits the tile hosts per client, and a full panorama is
 // hundreds of tiles. The old default of 50 in flight tripped that readily,
@@ -13,6 +14,9 @@ const RETRY_BASE_DELAY = 600;
 
 // Cap on how long a Retry-After will be honoured before giving up instead.
 const MAX_RETRY_AFTER = 10000;
+
+// A request that stalls this long is abandoned and retried like a dropped one.
+const TILE_TIMEOUT = 30000;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -39,13 +43,33 @@ function parseRetryAfter(value) {
 // An <img> reports only "error", which makes a 429 indistinguishable from a
 // dropped connection — and retrying a rate limit is the one response that makes
 // it worse.
-async function loadTile(task, signal) {
+async function loadTile(task, signal, timeout) {
+  const request = withTimeout(signal, timeout);
+  try {
+    return await fetchTile(task, signal, request.signal, timeout);
+  } finally {
+    request.clear();
+  }
+}
+
+async function fetchTile(task, signal, request, timeout) {
+  const timedOut = () =>
+    new PanomNomError(
+      ErrorCodes.NO_IMAGE,
+      `Tile ${task.url} took longer than ${timeout} ms`
+    );
+
   let res;
   try {
     // googleusercontent.com answers 429 to pages on localhost, judging by the referrer alone.
-    res = await fetch(task.url, { mode: "cors", referrerPolicy: "no-referrer", signal });
+    res = await fetch(task.url, {
+      mode: "cors",
+      referrerPolicy: "no-referrer",
+      signal: request,
+    });
   } catch (e) {
     if (signal.aborted) throw signal.reason ?? e;
+    if (request.aborted) throw timedOut();
     throw new PanomNomError(
       ErrorCodes.NO_IMAGE,
       `Could not load tile ${task.url}`,
@@ -72,8 +96,21 @@ async function loadTile(task, signal) {
     throw error;
   }
 
+  let blob;
   try {
-    return await createImageBitmap(await res.blob());
+    blob = await res.blob();
+  } catch (e) {
+    if (signal.aborted) throw signal.reason ?? e;
+    if (request.aborted) throw timedOut();
+    throw new PanomNomError(
+      ErrorCodes.NO_IMAGE,
+      `Tile ${task.url} was cut off while downloading`,
+      { cause: e }
+    );
+  }
+
+  try {
+    return await createImageBitmap(blob);
   } catch (e) {
     throw new PanomNomError(
       ErrorCodes.NO_IMAGE,
@@ -86,8 +123,9 @@ async function loadTile(task, signal) {
 class Stitcher {
   // `concurrency` is worth lowering further if you are loading several
   // panoramas in a row and seeing rate limits.
-  constructor(canvas, { concurrency = MAX_CONCURRENT } = {}) {
+  constructor(canvas, { concurrency = MAX_CONCURRENT, timeout = TILE_TIMEOUT } = {}) {
     this.concurrency = concurrency;
+    this.timeout = timeout;
     this.canvas = canvas;
     this.ctx = this.canvas.getContext("2d");
     this.queue = [];
@@ -143,7 +181,7 @@ class Stitcher {
     const loadTileWithRetry = async (task) => {
       for (let attempt = 1; ; attempt++) {
         try {
-          return await loadTile(task, controller.signal);
+          return await loadTile(task, controller.signal, this.timeout);
         } catch (e) {
           if (controller.signal.aborted || attempt >= MAX_ATTEMPTS) throw e;
 

@@ -9,6 +9,7 @@
 //   .../ratelimit-forever   429 with no Retry-After
 //   .../notimage            200, but the body will not decode
 //   .../notfound            404
+//   .../hang-N              never answers its first N attempts, until aborted
 //
 // `loads` records every url requested, which is how tests assert that a failed
 // run stops fetching the remainder.
@@ -51,6 +52,18 @@ async function fakeFetch(url, { signal } = {}) {
   // tests that race the retry backoff depend on that.
   await new Promise((resolve) => setTimeout(resolve, 0));
   if (signal?.aborted) throw signal.reason ?? new Error("aborted");
+
+  const hang = url.match(/hang-(\d+)/);
+  if (hang) {
+    const seen = (attempts.get(url) ?? 0) + 1;
+    attempts.set(url, seen);
+    if (seen <= Number(hang[1])) {
+      await new Promise((_, reject) => {
+        signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+      });
+    }
+    return fakeResponse(200);
+  }
 
   if (url.includes("ratelimit-forever")) return fakeResponse(429);
   if (url.includes("ratelimit")) {

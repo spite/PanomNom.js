@@ -58,8 +58,7 @@ class GoogleStreetViewLoader extends Loader {
 
     const aspectRatio = worldSize.width / worldSize.height;
 
-    this.canvas.width = grid.widths[zoom];
-    this.canvas.height = Math.round(this.canvas.width / aspectRatio);
+    this.sizeCanvas(grid.widths[zoom], Math.round(grid.widths[zoom] / aspectRatio));
 
     const w = grid.levels[zoom];
     const h = Math.ceil(w / aspectRatio);
