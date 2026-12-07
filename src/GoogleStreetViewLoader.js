@@ -49,10 +49,12 @@ class GoogleStreetViewLoader extends Loader {
     const grid = worldSize.width / 512 === 32 ? GRID_32 : GRID_26;
 
     if (!Number.isInteger(zoom) || zoom < 0 || zoom >= grid.widths.length) {
-      throw new PanomNomError(
+      const error = new PanomNomError(
         ErrorCodes.INVALID_ZOOM,
         `Zoom must be an integer between 0 and ${grid.widths.length - 1}, got ${zoom}`
       );
+      error.maxZoom = grid.widths.length - 1;
+      throw error;
     }
     this.zoom = zoom;
 

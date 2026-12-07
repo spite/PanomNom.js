@@ -61,3 +61,34 @@ test("a level too large for a canvas fails before any tile is fetched", async ()
   restore();
   assert.ok(loads.every((u) => u.includes("/photometa/")));
 });
+
+test("photometa's media URL wins over an expired one from a Maps link", async () => {
+  const restore = stubPhotometa(photometa());
+  loads.length = 0;
+  const stale = "https://lh3.googleusercontent.com/gpms-cs-s/EXPIRED";
+  await new GooglePhotoSphereLoader().load("CIHM0ogKEICAgIDCqvKvNg", 0, { tileBase: stale });
+  restore();
+  const tiles = loads.filter((u) => !u.includes("/photometa/"));
+  assert.deepEqual(tiles, [`${MEDIA}=x0-y0-z0`]);
+});
+
+test("a Maps link's media URL is used when photometa reports none", async () => {
+  const restore = stubPhotometa(photometa({ media: false }));
+  loads.length = 0;
+  const fromURL = "https://lh3.googleusercontent.com/gpms-cs-s/FROMURL";
+  await new GooglePhotoSphereLoader().load("CIHM0ogKEICAgIDCqvKvNg", 0, { tileBase: fromURL });
+  restore();
+  const tiles = loads.filter((u) => !u.includes("/photometa/"));
+  assert.deepEqual(tiles, [`${fromURL}=x0-y0-z0`]);
+});
+
+test("a zoom past the top level reports the highest one there is", async () => {
+  const restore = stubPhotometa(photometa());
+  loads.length = 0;
+  await assert.rejects(
+    new GooglePhotoSphereLoader().load("CIHM0ogKEICAgIDCqvKvNg", 5),
+    (e) => e.code === ErrorCodes.INVALID_ZOOM && e.maxZoom === 1
+  );
+  restore();
+  assert.ok(loads.every((u) => u.includes("/photometa/")));
+});

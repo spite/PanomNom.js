@@ -62,17 +62,20 @@ class GooglePhotoSphereLoader extends Loader {
     }
 
     if (!Number.isInteger(zoom) || zoom < 0 || zoom >= levels.length) {
-      throw new PanomNomError(
+      const error = new PanomNomError(
         ErrorCodes.INVALID_ZOOM,
         `Zoom must be an integer between 0 and ${levels.length - 1} for photo sphere "${id}", got ${zoom}`
       );
+      error.maxZoom = levels.length - 1;
+      throw error;
     }
     this.zoom = zoom;
 
     // Only the older AF1Qip… photo spheres are served from lh3.ggpht.com/p/<id>;
-    // photometa names the media the newer ones are served from.
-    if (!tileBase && !id.startsWith("AF1Qip")) {
-      tileBase = tryPick(info, [1, 0, 17, 0, 0])?.split("=")[0] ?? null;
+    // photometa names the media the newer ones are served from. A media URL from
+    // a Maps link expires, so photometa's current one wins when there is one.
+    if (!id.startsWith("AF1Qip")) {
+      tileBase = tryPick(info, [1, 0, 17, 0, 0])?.split("=")[0] ?? tileBase;
       if (!tileBase) {
         throw new PanomNomError(
           ErrorCodes.NEEDS_MAPS_URL,

@@ -332,7 +332,7 @@ test("hardcoded 26-wide grid matches the pyramid Google reports", opts, async ()
 
 // A photo sphere whose tiles come from an opaque googleusercontent media id
 // rather than lh3.ggpht.com/p/<id>, taken here from the !6s part of its Maps URL.
-// Media ids stop working after a while: when these tiles 403, reopen each link in Maps and copy the new one.
+// The URL's media id expires; the loader prefers the one photometa reports, so these keep loading.
 const MODERN_PS_URL =
   "https://www.google.com/maps/@51.5315636,-0.1242444,3a,75y,84.63h,92.54t/data=!3m8!1e1!3m6!1sCIHM0ogKEICAgIDq8-jQcQ!2e10!3e11!6shttps:%2F%2Flh3.googleusercontent.com%2Fgpms-cs-s%2FAM4Q-U_-1wk9FGVbKKFdS4yHyuHQMss9KMFfiz8_RdYJRK6jQCl_plkjdhrDKR2QX623xiyFCRy4xQFTnzHw9uAUtppb4vej-zewVFwFZ8jPM1u_WoYAPmkFnA5aTOgmVXG20tET-BwD%3Dw900-h600-k-no-pi-2.5440472982150624-ya357.625233030754-ro0-fo100!7i12288!8i3982?entry=ttu&g_ep=EgoyMDI2MDcyNy4wIKXMDSoASAFQAw%3D%3D";
 
