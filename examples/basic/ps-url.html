@@ -4,6 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Photo sphere from a Maps URL · PanomNom.js</title>
+    <link rel="icon" href="../../site/icon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="demo.css" />
     <script type="importmap">
       { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js" } }
@@ -11,7 +12,11 @@
   </head>
   <body>
     <main>
-      <nav><a href="./">← All examples</a> · <a href="https://github.com/spite/PanomNom.js/blob/master/examples/basic/ps-url.html">Source</a></nav>
+      <nav>
+        <a class="brand" href="../../"><img src="../../site/icon.svg" alt="" />PanomNom.js</a>
+        <a href="../../#examples">All examples</a>
+        <a href="https://github.com/spite/PanomNom.js/blob/master/examples/basic/ps-url.html">Source</a>
+      </nav>
       <h1>Photo sphere from a Maps URL <code>GooglePhotoSphereLoader.loadFromURL</code></h1>
       <p>Paste the address of a photo sphere open in Google Maps. <code>loadFromURL</code> uses the media id in it when there is one, the <code>!6s…</code> part Maps adds once the photo sphere has loaded, and otherwise looks the media up from the id.</p>
       <div id="demo"></div>

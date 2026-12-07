@@ -4,6 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Street View from a location · PanomNom.js</title>
+    <link rel="icon" href="../../site/icon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="demo.css" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
     <style>
@@ -20,7 +21,11 @@
   </head>
   <body>
     <main>
-      <nav><a href="./">← All examples</a> · <a href="https://github.com/spite/PanomNom.js/blob/master/examples/basic/sv-location.html">Source</a></nav>
+      <nav>
+        <a class="brand" href="../../"><img src="../../site/icon.svg" alt="" />PanomNom.js</a>
+        <a href="../../#examples">All examples</a>
+        <a href="https://github.com/spite/PanomNom.js/blob/master/examples/basic/sv-location.html">Source</a>
+      </nav>
       <h1>Street View from a location <code>getIdByLocation</code></h1>
       <p>Click anywhere on the map: <code>getIdByLocation</code> asks the Maps API for the nearest official panorama within 100 m, and the loader fetches it. The marker shows where the panorama was actually taken. A <code>#lat,lng</code> hash, like <a href="#41.3817817,2.1716902">#41.3817817,2.1716902</a>, loads that spot.</p>
       <div id="map"></div>

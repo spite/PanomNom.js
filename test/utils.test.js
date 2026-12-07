@@ -166,3 +166,36 @@ test("a malformed %-escape is NO_PANO_ID, not a bare URIError", () => {
     (e) => e.code === ErrorCodes.NO_PANO_ID
   );
 });
+
+// --- URLs that are not panoramas -----------------------------------------
+
+test("a place page with no panorama open has no pano id", () => {
+  const place =
+    "https://www.google.com/maps/place/Eiffel+Tower/@48.8583701,2.2919064,17z/data=!3m1!4b1!4m6!3m5!1s0x47e66e2964e34e2d:0x8ddca9ee380ef7e0!8m2!3d48.8583701!4d2.2944813!16zL20vMDJqODE";
+  assert.throws(() => parsePanoURL(place), (e) => e.code === ErrorCodes.NO_PANO_ID);
+});
+
+test("directions between two places have no pano id", () => {
+  const directions =
+    "https://www.google.com/maps/dir/Big+Ben/Tower+Bridge/data=!4m14!4m13!1m5!1m1!1s0x487604c38c8cd1d9:0xb78f2474b9a45aa9!2m2!1d-0.1245!2d51.5007!1m5!1m1!1s0x4876034965a9c845:0x4f7e2e3e4dd52a14!2m2!1d-0.0754!2d51.5055!3e2";
+  assert.throws(() => parsePanoURL(directions), (e) => e.code === ErrorCodes.NO_PANO_ID);
+});
+
+test("an older URL without !2e still yields its pano id past a feature id", () => {
+  const url = `https://www.google.com/maps/place/x/data=!4m2!3m1!1s0x1:0x2!3m4!1e1!3m2!1s${PANO}`;
+  assert.deepEqual(parsePanoURL(url), { id: PANO, kind: null, tileBase: null });
+});
+
+test("a panoid= value that is not an id is ignored", () => {
+  assert.throws(
+    () => parsePanoURL("https://maps.google.com/?panoid=ab%2Fc%3Fd"),
+    (e) => e.code === ErrorCodes.NO_PANO_ID
+  );
+});
+
+test("an id with path or query characters is never returned", () => {
+  assert.throws(
+    () => parsePanoURL("https://www.google.com/maps/@1,2,3a/data=!3m4!1e1!3m2!1sab%2Fc%3Fd!2e0"),
+    (e) => e.code === ErrorCodes.NO_PANO_ID
+  );
+});

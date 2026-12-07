@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <mask id="bite">
+    <rect width="64" height="64" fill="#fff"/>
+    <g fill="#000">
+    <circle cx="39.6" cy="10.4" r="9"/>
+    <circle cx="48.3" cy="16.3" r="9"/>
+    <circle cx="54.0" cy="25.3" r="9"/>
+    </g>
+  </mask>
+  <g mask="url(#bite)">
+    <circle cx="30" cy="34" r="27" fill="#ff7a59"/>
+    <g fill="none" stroke="#2a0d04" stroke-opacity=".5" stroke-width="2.6">
+      <ellipse cx="30" cy="34" rx="11.5" ry="27"/>
+      <path d="M3 34h54M7 21h46M7 47h46M30 7v54"/>
+    </g>
+  </g>
+</svg>

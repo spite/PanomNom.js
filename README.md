@@ -1,6 +1,6 @@
 # PanomNom.js
 
-Panorama fetching tools for JavaScript
+Panorama fetching tools for JavaScript. **[Website and live demo](https://spite.github.io/PanomNom.js/)**
 
 PanomNom.js is a spiritual successor to [GSVPano.js](https://github.com/spite/GSVPano.js/). This new version is updated to use ES6 features like modules and async/await.
 
@@ -12,7 +12,7 @@ Current supported sources
 
 #### Demos ####
 
-All of them are listed in the **[examples page](https://spite.github.io/PanomNom.js/examples/basic/)**. Each shows the panorama in 360°, flat, or as a download.
+All of them are listed on the **[PanomNom.js page](https://spite.github.io/PanomNom.js/#examples)**. Each shows the panorama in 360°, flat, or as a download.
 
 - **[Street View panorama from id](https://spite.github.io/PanomNom.js/examples/basic/sv-panoid.html)**
 - **[Street View panorama from lat,lng](https://spite.github.io/PanomNom.js/examples/basic/sv-location.html)**
@@ -32,6 +32,9 @@ The library has been updated. What changed:
 
 - a panorama that fails doesn't leave the loader hanging, and a loader can be reused or cancelled without mixing two panoramas
 - tiles are fetched 6 at a time instead of 50, retried before giving up, and a request that Google throttles is reported as its own error
+- a request that stalls is abandoned after 30 seconds; a stalled tile is retried like a dropped one, so a dead connection fails the load in about a minute and a half instead of hanging it. Loaders take a `timeout` option in ms, and `timeout: Infinity` turns it off
+- a throttled metadata request is reported as `RATE_LIMITED` rather than `BAD_METADATA`
+- a zoom level too large for a browser canvas is refused before any tile is fetched
 - the ids that are not Street View panoramas are handled: photo spheres, older and newer, from their id or their Maps URL
 - tiles are fetched without a referrer: `googleusercontent.com` answers 429 to any page on localhost
 - the metadata, the parsing of URLs and the decoding of the depth maps were fixed
@@ -197,14 +200,14 @@ Everything rejects with a `PanomNomError` carrying a `code`, so you can branch o
 
 | code | meaning |
 | --- | --- |
-| `NO_PANO_ID` | no panorama id could be found in the given URL |
+| `NO_PANO_ID` | no panorama id could be found in the given URL; a place's feature id (`0x…:0x…`) does not count |
 | `ZERO_RESULTS` | Google has no panorama for that id or location |
-| `NO_IMAGE` | a tile failed to load; the rest of the run is cancelled |
-| `RATE_LIMITED` | Google is throttling tile requests (HTTP 429/503) |
+| `NO_IMAGE` | a tile failed to load or stalled past the timeout; the rest of the run is cancelled |
+| `RATE_LIMITED` | Google is throttling tile requests (HTTP 429/503) or metadata requests (HTTP 429) |
 | `BAD_METADATA` | the metadata response was not in the expected shape |
-| `NETWORK` | a metadata request never reached Google: offline, blocked, or refused by CORS |
+| `NETWORK` | a metadata request never reached Google, or stalled: offline, blocked, or refused by CORS |
 | `CANCELLED` | the load was superseded by another one on the same loader, or `cancel()` was called |
-| `INVALID_ZOOM` | the requested zoom level does not exist for this panorama |
+| `INVALID_ZOOM` | the requested zoom level does not exist for this panorama, or is too large for a canvas |
 | `NEEDS_MAPS_URL` | a newer photo sphere whose media URL photometa did not report; load it from its Maps URL |
 
 `PanomNomError` and an `ErrorCodes` map are both exported, so you don't have to hardcode the strings:

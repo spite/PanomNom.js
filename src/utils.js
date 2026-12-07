@@ -124,12 +124,19 @@ function decodePanoId(id) {
 // is immediately followed by !2e<kind>, so prefer that pairing rather than
 // trusting whichever token happens to come first.
 function findPanoToken(decoded) {
-  const withKind = decoded.match(/!1s([^!]+)!2e(\d+)/);
+  const withKind = [...decoded.matchAll(/!1s([^!]+)!2e(\d+)/g)].find((m) =>
+    isPanoId(m[1])
+  );
   if (withKind) return { id: withKind[1], kind: withKind[2] };
 
-  // Older URLs omit !2e entirely.
-  const bare = decoded.match(/!1s([^!]+)/);
+  // Older URLs omit !2e entirely. A place's feature id ("0x…:0x…") is not a panorama.
+  const bare = [...decoded.matchAll(/!1s([^!]+)/g)].find((m) => isPanoId(m[1]));
   return bare ? { id: bare[1], kind: null } : null;
+}
+
+// Panorama ids are web-safe base64, sometimes with "." padding.
+function isPanoId(id) {
+  return typeof id === "string" && /^[A-Za-z0-9_-]+\.*$/.test(id);
 }
 
 // A malformed %-escape makes decodeURIComponent throw a URIError.
@@ -179,7 +186,8 @@ function parsePanoURL(url) {
   // A !1s…!2e… pair is the panorama itself; a panoid= can belong to the
   // thumbnail embedded in !6s, and runs on into the next "!" token.
   const token = findPanoToken(decoded);
-  const fromQuery = getQueryVariable(decoded, "panoid")?.split("!")[0];
+  let fromQuery = getQueryVariable(decoded, "panoid")?.split("!")[0];
+  if (!isPanoId(fromQuery)) fromQuery = null;
   const id = (token?.kind != null && token.id) || fromQuery || token?.id;
   if (!id) {
     throw new PanomNomError(

@@ -47,3 +47,17 @@ test("a newer photo sphere without a media URL fails before fetching tiles", asy
   restore();
   assert.ok(loads.every((u) => u.includes("/photometa/")));
 });
+
+test("a level too large for a canvas fails before any tile is fetched", async () => {
+  const reply = photometa();
+  // A 40000 px wide level: past Chrome's 32767 px canvas side.
+  reply[1][0][2][3][0].push([[20000, 40000]]);
+  const restore = stubPhotometa(reply);
+  loads.length = 0;
+  await assert.rejects(
+    new GooglePhotoSphereLoader().load("CIHM0ogKEICAgIDCqvKvNg", 2),
+    (e) => e.code === ErrorCodes.INVALID_ZOOM && /40000x20000/.test(e.message)
+  );
+  restore();
+  assert.ok(loads.every((u) => u.includes("/photometa/")));
+});

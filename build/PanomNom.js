@@ -60,11 +60,29 @@ var PANOMNOM = (() => {
     }
   };
 
+  // src/timeout.js
+  var MAX_DELAY = 2147483647;
+  function withTimeout(signal, ms) {
+    const controller = new AbortController();
+    const timer = ms > 0 && ms <= MAX_DELAY ? setTimeout(() => controller.abort(), ms) : null;
+    const onAbort = () => controller.abort(signal.reason);
+    if (signal?.aborted) onAbort();
+    else signal?.addEventListener("abort", onAbort, { once: true });
+    return {
+      signal: controller.signal,
+      clear() {
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", onAbort);
+      }
+    };
+  }
+
   // src/Stitcher.js
   var MAX_CONCURRENT = 6;
   var MAX_ATTEMPTS = 3;
   var RETRY_BASE_DELAY = 600;
   var MAX_RETRY_AFTER = 1e4;
+  var TILE_TIMEOUT = 3e4;
   var sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   function retryDelay(attempt) {
     return RETRY_BASE_DELAY * 2 ** (attempt - 1) * (0.5 + Math.random());
@@ -76,12 +94,29 @@ var PANOMNOM = (() => {
     const date = Date.parse(value);
     return Number.isNaN(date) ? null : Math.max(0, date - Date.now());
   }
-  async function loadTile(task, signal) {
+  async function loadTile(task, signal, timeout) {
+    const request = withTimeout(signal, timeout);
+    try {
+      return await fetchTile(task, signal, request.signal, timeout);
+    } finally {
+      request.clear();
+    }
+  }
+  async function fetchTile(task, signal, request, timeout) {
+    const timedOut = () => new PanomNomError(
+      ErrorCodes.NO_IMAGE,
+      `Tile ${task.url} took longer than ${timeout} ms`
+    );
     let res;
     try {
-      res = await fetch(task.url, { mode: "cors", referrerPolicy: "no-referrer", signal });
+      res = await fetch(task.url, {
+        mode: "cors",
+        referrerPolicy: "no-referrer",
+        signal: request
+      });
     } catch (e) {
       if (signal.aborted) throw signal.reason ?? e;
+      if (request.aborted) throw timedOut();
       throw new PanomNomError(
         ErrorCodes.NO_IMAGE,
         `Could not load tile ${task.url}`,
@@ -104,8 +139,20 @@ var PANOMNOM = (() => {
       error.status = res.status;
       throw error;
     }
+    let blob;
     try {
-      return await createImageBitmap(await res.blob());
+      blob = await res.blob();
+    } catch (e) {
+      if (signal.aborted) throw signal.reason ?? e;
+      if (request.aborted) throw timedOut();
+      throw new PanomNomError(
+        ErrorCodes.NO_IMAGE,
+        `Tile ${task.url} was cut off while downloading`,
+        { cause: e }
+      );
+    }
+    try {
+      return await createImageBitmap(blob);
     } catch (e) {
       throw new PanomNomError(
         ErrorCodes.NO_IMAGE,
@@ -117,8 +164,9 @@ var PANOMNOM = (() => {
   var Stitcher = class {
     // `concurrency` is worth lowering further if you are loading several
     // panoramas in a row and seeing rate limits.
-    constructor(canvas, { concurrency = MAX_CONCURRENT } = {}) {
+    constructor(canvas, { concurrency = MAX_CONCURRENT, timeout = TILE_TIMEOUT } = {}) {
       this.concurrency = concurrency;
+      this.timeout = timeout;
       this.canvas = canvas;
       this.ctx = this.canvas.getContext("2d");
       this.queue = [];
@@ -160,7 +208,7 @@ var PANOMNOM = (() => {
       const loadTileWithRetry = async (task) => {
         for (let attempt = 1; ; attempt++) {
           try {
-            return await loadTile(task, controller.signal);
+            return await loadTile(task, controller.signal, this.timeout);
           } catch (e) {
             if (controller.signal.aborted || attempt >= MAX_ATTEMPTS) throw e;
             if (e.code === ErrorCodes.RATE_LIMITED) {
@@ -218,6 +266,8 @@ var PANOMNOM = (() => {
   };
 
   // src/Loader.js
+  var MAX_CANVAS_SIDE = 32767;
+  var MAX_CANVAS_AREA = 268435456;
   var Loader = class {
     // Options are forwarded to the Stitcher; `concurrency` caps how many tiles
     // are fetched at once, which is the setting that matters if Google starts
@@ -240,6 +290,17 @@ var PANOMNOM = (() => {
       this.controller?.abort(
         new PanomNomError(ErrorCodes.CANCELLED, `${this.constructor.name} load was cancelled`)
       );
+    }
+    // Sizes the canvas, refusing a level too large to draw before any tile is fetched.
+    sizeCanvas(width, height) {
+      if (width > MAX_CANVAS_SIDE || height > MAX_CANVAS_SIDE || width * height > MAX_CANVAS_AREA) {
+        throw new PanomNomError(
+          ErrorCodes.INVALID_ZOOM,
+          `${width}x${height} is larger than a browser canvas can hold; choose a lower zoom`
+        );
+      }
+      this.canvas.width = width;
+      this.canvas.height = height;
     }
     onProgress(cb) {
       this.stitcher.onProgress = cb;
@@ -329,10 +390,15 @@ var PANOMNOM = (() => {
     return { kind: ENTITY_KINDS[kind] ?? null, id: inner };
   }
   function findPanoToken(decoded) {
-    const withKind = decoded.match(/!1s([^!]+)!2e(\d+)/);
+    const withKind = [...decoded.matchAll(/!1s([^!]+)!2e(\d+)/g)].find(
+      (m) => isPanoId(m[1])
+    );
     if (withKind) return { id: withKind[1], kind: withKind[2] };
-    const bare = decoded.match(/!1s([^!]+)/);
+    const bare = [...decoded.matchAll(/!1s([^!]+)/g)].find((m) => isPanoId(m[1]));
     return bare ? { id: bare[1], kind: null } : null;
+  }
+  function isPanoId(id) {
+    return typeof id === "string" && /^[A-Za-z0-9_-]+\.*$/.test(id);
   }
   function decodeURL(url) {
     try {
@@ -360,7 +426,8 @@ var PANOMNOM = (() => {
   function parsePanoURL(url) {
     const decoded = decodeURL(url);
     const token = findPanoToken(decoded);
-    const fromQuery = getQueryVariable(decoded, "panoid")?.split("!")[0];
+    let fromQuery = getQueryVariable(decoded, "panoid")?.split("!")[0];
+    if (!isPanoId(fromQuery)) fromQuery = null;
     const id = token?.kind != null && token.id || fromQuery || token?.id;
     if (!id) {
       throw new PanomNomError(
@@ -384,25 +451,52 @@ var PANOMNOM = (() => {
   function photometaURL(id, kind) {
     return `https://www.google.com/maps/photometa/v1?authuser=0&hl=en&gl=uk&pb=!1m4!1smaps_sv.tactile!11m2!2m1!1b1!2m2!1sen!2suk!3m3!1m2!1e${kind}!2s${id}!4m61!1e1!1e2!1e3!1e4!1e5!1e6!1e8!1e12!1e17!2m1!1e1!4m1!1i48!5m1!1e1!5m1!1e2!6m1!1e1!6m1!1e2!9m36!1m3!1e2!2b1!3e2!1m3!1e2!2b0!3e3!1m3!1e3!2b1!3e2!1m3!1e3!2b0!3e3!1m3!1e8!2b0!3e3!1m3!1e1!2b0!3e3!1m3!1e4!2b0!3e3!1m3!1e10!2b1!3e2!1m3!1e10!2b0!3e3!11m2!3m1!4b1`;
   }
-  async function fetchPhotometa(id, kind, signal) {
-    let res;
+  var PHOTOMETA_TIMEOUT = 3e4;
+  async function fetchPhotometa(id, kind, signal, timeout = PHOTOMETA_TIMEOUT) {
+    const request = withTimeout(signal, timeout);
     try {
-      res = await fetch(photometaURL(id, kind), { signal });
-    } catch (e) {
-      if (signal?.aborted) throw signal.reason;
-      throw new PanomNomError(
+      return await requestPhotometa(id, kind, signal, request.signal, timeout);
+    } finally {
+      request.clear();
+    }
+  }
+  async function requestPhotometa(id, kind, signal, request, timeout) {
+    const failed = (e) => {
+      if (signal?.aborted) return signal.reason;
+      return new PanomNomError(
         ErrorCodes.NETWORK,
-        `photometa request for "${id}" did not reach Google`,
+        request.aborted ? `photometa request for "${id}" took longer than ${timeout} ms` : `photometa request for "${id}" did not reach Google`,
         { cause: e }
       );
+    };
+    let res;
+    try {
+      res = await fetch(photometaURL(id, kind), { signal: request });
+    } catch (e) {
+      throw failed(e);
+    }
+    if (res.status === 429) {
+      const error = new PanomNomError(
+        ErrorCodes.RATE_LIMITED,
+        `Google is rate limiting photometa requests (HTTP 429). Wait a few minutes.`
+      );
+      error.status = res.status;
+      throw error;
     }
     if (!res.ok) {
-      throw new PanomNomError(
+      const error = new PanomNomError(
         ErrorCodes.BAD_METADATA,
         `photometa request for "${id}" failed with ${res.status}`
       );
+      error.status = res.status;
+      throw error;
     }
-    const text = await res.text();
+    let text;
+    try {
+      text = await res.text();
+    } catch (e) {
+      throw failed(e);
+    }
     try {
       return JSON.parse(text.slice(4));
     } catch (e) {
@@ -497,8 +591,7 @@ var PANOMNOM = (() => {
       }
       this.zoom = zoom;
       const aspectRatio = worldSize.width / worldSize.height;
-      this.canvas.width = grid.widths[zoom];
-      this.canvas.height = Math.round(this.canvas.width / aspectRatio);
+      this.sizeCanvas(grid.widths[zoom], Math.round(grid.widths[zoom] / aspectRatio));
       const w = grid.levels[zoom];
       const h = Math.ceil(w / aspectRatio);
       const getTileUrl = typeof metadata.tiles?.getTileUrl === "function" ? (x, y) => metadata.tiles.getTileUrl(id, zoom, x, y) : null;
@@ -584,8 +677,7 @@ var PANOMNOM = (() => {
       }
       const { tileSize } = this.metadata.tiles;
       const level = levels[zoom];
-      this.canvas.width = level.width;
-      this.canvas.height = level.height;
+      this.sizeCanvas(level.width, level.height);
       const w = Math.ceil(level.width / tileSize.width);
       const h = Math.ceil(level.height / tileSize.height);
       for (let y = 0; y < h; y++) {

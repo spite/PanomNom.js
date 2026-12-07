@@ -509,3 +509,40 @@ test("street view loads with no Maps API present at all", opts, async () => {
     height: 6656,
   });
 });
+
+// The stitcher draws every tile into a full tile-sized box, which is only right
+// while Google pads partial edge tiles out to the full tile size.
+function jpegSize(bytes) {
+  for (let i = 2; i + 8 < bytes.length; ) {
+    if (bytes[i] !== 0xff) { i++; continue; }
+    const marker = bytes[i + 1];
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
+      return { height: (bytes[i + 5] << 8) | bytes[i + 6], width: (bytes[i + 7] << 8) | bytes[i + 8] };
+    }
+    i += 2 + ((bytes[i + 2] << 8) | bytes[i + 3]);
+  }
+  return null;
+}
+
+test("partial edge tiles are padded to the full tile size", opts, async () => {
+  const { fetchPhotometa, pick, tryPick, ENTITY_PHOTO_SPHERE } = await import(
+    "../src/photometa.js"
+  );
+  const realFetch = globalThis.__realFetch;
+  const id = "CIHM0ogKEICAgICMxrqUBA";
+  const info = await fetchPhotometa(id, ENTITY_PHOTO_SPHERE);
+  const base = tryPick(info, [1, 0, 17, 0, 0]).split("=")[0];
+  const [tileHeight, tileWidth] = pick(info, [1, 0, 2, 3, 1], id);
+  const levels = pick(info, [1, 0, 2, 3, 0], id);
+
+  // Every level of this sphere ends in a partial column (6720 = 13 * 512 + 64 at the top).
+  for (let z = 0; z < levels.length; z++) {
+    const [height, width] = levels[z][0];
+    const x = Math.ceil(width / tileWidth) - 1;
+    const y = Math.ceil(height / tileHeight) - 1;
+    const res = await realFetch(`${base}=x${x}-y${y}-z${z}`, { referrerPolicy: "no-referrer" });
+    assert.equal(res.status, 200, `z${z} edge tile`);
+    const size = jpegSize(new Uint8Array(await res.arrayBuffer()));
+    assert.deepEqual(size, { width: tileWidth, height: tileHeight }, `z${z} edge tile size`);
+  }
+});

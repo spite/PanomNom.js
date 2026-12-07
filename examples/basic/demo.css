@@ -1,24 +1,16 @@
+/* Shared by the example pages, in the landing page's look. */
 :root {
-  color-scheme: light dark;
-  --bg: #f6f7f9;
-  --panel: #ffffff;
-  --text: #1d2125;
-  --muted: #646b73;
-  --border: #d9dde2;
-  --accent: #1a73e8;
-  --error: #c5221f;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0d1117;
-    --panel: #161b22;
-    --text: #e6edf3;
-    --muted: #8b949e;
-    --border: #30363d;
-    --accent: #58a6ff;
-    --error: #ff7b72;
-  }
+  color-scheme: dark;
+  --bg: #0d1014;
+  --panel: #151a20;
+  --panel-2: #0a0d10;
+  --text: #edf1f4;
+  --muted: #9aa6b0;
+  --border: rgba(255, 255, 255, 0.1);
+  --accent: #ff7a59;
+  --accent-2: #ff9478;
+  --on-accent: #2a0d04;
+  --error: #ff8f7a;
 }
 
 * {
@@ -27,20 +19,51 @@
 
 body {
   margin: 0;
-  padding: 24px 16px 48px;
-  background: var(--bg);
+  background: radial-gradient(120% 60% at 50% 0%, #1b2530 0%, var(--bg) 55%) no-repeat, var(--bg);
   color: var(--text);
-  font: 14px/1.5 Roboto, system-ui, sans-serif;
+  font: 16px/1.6 "Segoe UI", system-ui, -apple-system, sans-serif;
 }
 
 main {
-  max-width: 1100px;
+  width: min(1120px, 100% - 48px);
   margin: 0 auto;
+  padding: 0 0 72px;
 }
 
+/* Top bar: back to the landing page. */
 nav {
-  font-size: 13px;
-  margin-bottom: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 22px;
+  padding: 22px 0;
+  margin-bottom: 28px;
+  border-bottom: 1px solid var(--border);
+  font-size: 15px;
+}
+
+nav a {
+  color: var(--muted);
+  text-decoration: none;
+}
+
+nav a:hover {
+  color: var(--text);
+}
+
+nav .brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-right: auto;
+  color: var(--text);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+nav .brand img {
+  width: 30px;
+  height: 30px;
 }
 
 a {
@@ -48,61 +71,95 @@ a {
 }
 
 h1 {
-  font-size: 24px;
-  margin: 0 0 4px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 16px;
+  font-size: clamp(28px, 4vw, 38px);
+  line-height: 1.15;
+  letter-spacing: -0.8px;
+  margin: 0 0 12px;
 }
 
 h1 code {
-  font-size: 0.8em;
-  font-weight: 400;
-  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--accent);
+  background: rgba(255, 122, 89, 0.12);
+  border-radius: 999px;
+  padding: 3px 12px;
 }
 
 p {
-  margin: 0 0 12px;
+  margin: 0 0 14px;
   max-width: 70ch;
+  color: #cfd7dd;
 }
 
 code {
-  font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: 0.92em;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 0.88em;
+}
+
+p code {
+  background: rgba(255, 255, 255, 0.07);
+  border-radius: 5px;
+  padding: 1px 6px;
 }
 
 form {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin: 16px 0 12px;
+  gap: 10px;
+  margin: 24px 0 14px;
 }
 
 input[type="text"] {
   flex: 1 1 320px;
   min-width: 0;
-  padding: 8px 10px;
+  padding: 11px 14px;
   border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--panel);
+  border-radius: 10px;
+  background: var(--panel-2);
   color: inherit;
-  font: inherit;
-  font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: 13px;
+  font: 14px ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+
+input[type="text"]:focus,
+select:focus,
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
 select,
 button {
-  padding: 8px 12px;
+  padding: 10px 16px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 10px;
   background: var(--panel);
   color: inherit;
   font: inherit;
+  font-size: 15px;
   cursor: pointer;
+}
+
+button:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.3);
 }
 
 button[type="submit"] {
   background: var(--accent);
   border-color: var(--accent);
-  color: white;
+  color: var(--on-accent);
+  font-weight: 600;
+  padding-inline: 22px;
+}
+
+button[type="submit"]:hover:not(:disabled) {
+  background: var(--accent-2);
+  border-color: var(--accent-2);
 }
 
 button:disabled {
@@ -110,25 +167,35 @@ button:disabled {
   cursor: default;
 }
 
+/* "Try:" places, as pills. */
 .examples {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 12px;
-  font-size: 13px;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
   color: var(--muted);
 }
 
 .examples button {
-  padding: 2px 8px;
-  font-size: 12px;
+  padding: 4px 13px;
+  border-radius: 999px;
+  font-size: 13.5px;
+  background: transparent;
+}
+
+.examples button:hover:not(:disabled) {
+  border-color: var(--accent);
 }
 
 .status {
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 24px;
+  min-height: 28px;
+  margin-top: 14px;
   color: var(--muted);
+  font-size: 15px;
 }
 
 .status progress {
@@ -146,11 +213,12 @@ button:disabled {
 }
 
 .result {
-  margin-top: 8px;
+  margin-top: 12px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 16px;
   background: var(--panel);
   overflow: hidden;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.4);
 }
 
 .result[hidden] {
@@ -162,8 +230,13 @@ button:disabled {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding: 8px;
+  padding: 10px;
   border-bottom: 1px solid var(--border);
+}
+
+.toolbar button {
+  padding: 7px 14px;
+  font-size: 14px;
 }
 
 .toolbar .spacer {
@@ -173,7 +246,7 @@ button:disabled {
 .toolbar button[aria-pressed="true"] {
   background: var(--accent);
   border-color: var(--accent);
-  color: white;
+  color: var(--on-accent);
 }
 
 .view {
@@ -203,19 +276,21 @@ button:disabled {
 
 .hint {
   position: absolute;
-  left: 8px;
-  bottom: 8px;
-  padding: 2px 8px;
-  border-radius: 4px;
-  background: rgba(0, 0, 0, 0.5);
-  color: white;
-  font-size: 12px;
+  left: 12px;
+  bottom: 12px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(9, 12, 15, 0.6);
+  border: 1px solid var(--border);
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 13px;
   pointer-events: none;
+  backdrop-filter: blur(6px);
 }
 
 .credit {
-  padding: 8px;
-  font-size: 12px;
+  padding: 10px 14px;
+  font-size: 13px;
   color: var(--muted);
   border-top: 1px solid var(--border);
 }

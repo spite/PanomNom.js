@@ -4,7 +4,7 @@ const MESSAGES = {
   NO_PANO_ID: "No panorama id found in that.",
   ZERO_RESULTS: "Google has no panorama there.",
   NO_IMAGE: "A tile failed to load, so the panorama was abandoned.",
-  RATE_LIMITED: "Google is throttling tile requests. Wait a minute before trying again.",
+  RATE_LIMITED: "Google is throttling requests. Wait a minute before trying again.",
 };
 
 // The page furniture shared by the examples: a form, example values, status, and the result

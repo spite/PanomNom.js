@@ -262,3 +262,44 @@ test("aborting the signal stops the run with the signal's reason", async () => {
   assert.ok(drawn < 50, "expected the run to stop early");
   assert.equal(canvas.getContext().drawn.length, drawn, "nothing may be drawn after the abort");
 });
+
+test("a stalled tile is abandoned after the timeout and retried", async () => {
+  const s = new Stitcher(new FakeCanvas(), { timeout: 20 });
+  s.addTileTask(tile("https://example.com/hang-1"));
+
+  assert.equal(await s.process(), true);
+  assert.equal(loads.filter((u) => u.includes("hang-1")).length, 2);
+  assert.equal(s.retries, 1);
+});
+
+test("a tile that never answers fails the run instead of hanging it", async () => {
+  const s = new Stitcher(new FakeCanvas(), { timeout: 20 });
+  s.addTileTask(tile("https://example.com/hang-99"));
+
+  await assert.rejects(s.process(), (e) => {
+    assert.equal(e.code, ErrorCodes.NO_IMAGE);
+    assert.match(e.message, /took longer than 20 ms/);
+    return true;
+  });
+});
+
+test("cancelling during a stalled tile reports the cancellation, not a timeout", async () => {
+  const s = new Stitcher(new FakeCanvas(), { timeout: 10000 });
+  s.addTileTask(tile("https://example.com/hang-98"));
+  const controller = new AbortController();
+  const reason = new Error("stop");
+
+  const run = s.process(controller.signal);
+  setTimeout(() => controller.abort(reason), 5);
+  await assert.rejects(run, (e) => e === reason);
+});
+
+test("a timeout setTimeout can't represent means no timeout, not an instant one", async () => {
+  const { withTimeout } = await import("../src/timeout.js");
+  for (const ms of [Infinity, 3e9, 0, null]) {
+    const request = withTimeout(undefined, ms);
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(request.signal.aborted, false, String(ms));
+    request.clear();
+  }
+});
