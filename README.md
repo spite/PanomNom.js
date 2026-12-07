@@ -36,6 +36,8 @@ The library has been updated. What changed:
 - a throttled metadata request is reported as `RATE_LIMITED` rather than `BAD_METADATA`
 - a zoom level too large for a browser canvas is refused before any tile is fetched
 - the ids that are not Street View panoramas are handled: photo spheres, older and newer, from their id or their Maps URL
+- a photo sphere's media id comes from photometa first, so a Maps URL whose `!6s` part has expired still loads
+- an `INVALID_ZOOM` for a level that doesn't exist carries `maxZoom`, the highest one there is
 - tiles are fetched without a referrer: `googleusercontent.com` answers 429 to any page on localhost
 - the metadata, the parsing of URLs and the decoding of the depth maps were fixed
 - errors have a code to tell them apart
@@ -166,7 +168,7 @@ Photo spheres come in two generations. Older ones (`AF1Qip…` ids) are served f
 await loader.loadFromURL(mapsURL, 3);
 ```
 
-If the URL carries the media id (its `!6s…` part, which Maps adds once the photo sphere has loaded), that one is used. It stops working after a while, and its tiles then fail with HTTP 403, so don't save one: the id is the stable reference.
+The media id photometa reports is used first. If it has none, the one in the URL is (its `!6s…` part, which Maps adds once the photo sphere has loaded). A media id from a URL stops working after a while, and its tiles then fail with HTTP 403, so don't save one: the id is the stable reference.
 
 `parsePanoURL` exposes the pieces if you want them separately. `kind` is `"photo-sphere"` or `"street-view"`, which is a more reliable check than guessing from the id's shape:
 
@@ -207,7 +209,7 @@ Everything rejects with a `PanomNomError` carrying a `code`, so you can branch o
 | `BAD_METADATA` | the metadata response was not in the expected shape |
 | `NETWORK` | a metadata request never reached Google, or stalled: offline, blocked, or refused by CORS |
 | `CANCELLED` | the load was superseded by another one on the same loader, or `cancel()` was called |
-| `INVALID_ZOOM` | the requested zoom level does not exist for this panorama, or is too large for a canvas |
+| `INVALID_ZOOM` | the requested zoom level does not exist for this panorama (`e.maxZoom` is the highest that does), or is too large for a canvas |
 | `NEEDS_MAPS_URL` | a newer photo sphere whose media URL photometa did not report; load it from its Maps URL |
 
 `PanomNomError` and an `ErrorCodes` map are both exported, so you don't have to hardcode the strings:

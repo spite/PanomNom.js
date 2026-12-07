@@ -124,3 +124,10 @@ test("explains a dot-padded photo sphere id too", async () => {
     provideTileUrl = true;
   }
 });
+
+test("a zoom past full resolution reports the highest one there is", async () => {
+  await assert.rejects(
+    new GoogleStreetViewLoader().load("anyPano", 6),
+    (e) => e.code === ErrorCodes.INVALID_ZOOM && e.maxZoom === 5
+  );
+});

@@ -584,10 +584,12 @@ var PANOMNOM = (() => {
       const { worldSize, tileSize } = metadata.tiles;
       const grid = worldSize.width / 512 === 32 ? GRID_32 : GRID_26;
       if (!Number.isInteger(zoom) || zoom < 0 || zoom >= grid.widths.length) {
-        throw new PanomNomError(
+        const error = new PanomNomError(
           ErrorCodes.INVALID_ZOOM,
           `Zoom must be an integer between 0 and ${grid.widths.length - 1}, got ${zoom}`
         );
+        error.maxZoom = grid.widths.length - 1;
+        throw error;
       }
       this.zoom = zoom;
       const aspectRatio = worldSize.width / worldSize.height;
@@ -660,14 +662,16 @@ var PANOMNOM = (() => {
         });
       }
       if (!Number.isInteger(zoom) || zoom < 0 || zoom >= levels.length) {
-        throw new PanomNomError(
+        const error = new PanomNomError(
           ErrorCodes.INVALID_ZOOM,
           `Zoom must be an integer between 0 and ${levels.length - 1} for photo sphere "${id}", got ${zoom}`
         );
+        error.maxZoom = levels.length - 1;
+        throw error;
       }
       this.zoom = zoom;
-      if (!tileBase && !id.startsWith("AF1Qip")) {
-        tileBase = tryPick(info, [1, 0, 17, 0, 0])?.split("=")[0] ?? null;
+      if (!id.startsWith("AF1Qip")) {
+        tileBase = tryPick(info, [1, 0, 17, 0, 0])?.split("=")[0] ?? tileBase;
         if (!tileBase) {
           throw new PanomNomError(
             ErrorCodes.NEEDS_MAPS_URL,
