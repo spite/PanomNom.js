@@ -1,6 +1,6 @@
 # PanomNom.js
 
-Panorama fetching tools for JavaScript
+Panorama fetching tools for JavaScript. **[Website and live demo](https://spite.github.io/PanomNom.js/)**
 
 PanomNom.js is a spiritual successor to [GSVPano.js](https://github.com/spite/GSVPano.js/). This new version is updated to use ES6 features like modules and async/await.
 
@@ -12,7 +12,7 @@ Current supported sources
 
 #### Demos ####
 
-All of them are listed in the **[examples page](https://spite.github.io/PanomNom.js/examples/basic/)**. Each shows the panorama in 360°, flat, or as a download.
+All of them are listed on the **[PanomNom.js page](https://spite.github.io/PanomNom.js/#examples)**. Each shows the panorama in 360°, flat, or as a download.
 
 - **[Street View panorama from id](https://spite.github.io/PanomNom.js/examples/basic/sv-panoid.html)**
 - **[Street View panorama from lat,lng](https://spite.github.io/PanomNom.js/examples/basic/sv-location.html)**

@@ -1,0 +1,502 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PanomNom.js: Street View panoramas in JavaScript</title>
+<meta name="description" content="A JavaScript library that downloads Google Street View panoramas, photo spheres and depth maps, and stitches them into one equirectangular canvas.">
+<link rel="icon" href="site/icon.svg" type="image/svg+xml">
+<meta property="og:title" content="PanomNom.js">
+<meta property="og:description" content="Street View panoramas, photo spheres and depth maps, stitched into one canvas in the browser.">
+<meta property="og:image" content="https://spite.github.io/PanomNom.js/site/og.jpg">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+  :root {
+    --ink: #0d1014; --ink-2: #151a20; --ink-3: #0a0d10; --line: rgba(255, 255, 255, 0.09); --text: #edf1f4; --muted: #9aa6b0;
+    --coral: #ff7a59; --coral-2: #ff9478; --mint: #7ee0c3; --gold: #ffd479; --sky: #8cc8ff;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; overflow-x: clip; background: var(--ink); color: var(--text); font: 17px/1.6 "Segoe UI", system-ui, -apple-system, sans-serif; }
+  a { color: var(--coral); }
+  code, pre { font: 14px/1.6 ui-monospace, "Cascadia Mono", Consolas, monospace; }
+  :not(pre) > code { background: rgba(255, 255, 255, 0.07); border-radius: 5px; padding: 1px 6px; font-size: 0.86em; }
+  .wrap { width: min(1120px, 100% - 48px); margin: 0 auto; }
+
+  /* Hero: the library's own output, in 360°. */
+  .hero { position: relative; min-height: min(94vh, 800px); display: flex; align-items: center; overflow: hidden;
+          background: #23303a url(site/hero-poster.webp) center / cover; }
+  .hero canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: pan-y; }
+  .hero canvas.dragging { cursor: grabbing; }
+  .hero::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+                 background: linear-gradient(90deg, rgba(9, 12, 15, 0.95) 0%, rgba(9, 12, 15, 0.78) 40%, rgba(9, 12, 15, 0.05) 80%),
+                             linear-gradient(0deg, var(--ink) 0%, rgba(13, 16, 20, 0) 30%); }
+  .hero .wrap { position: relative; z-index: 1; padding: 72px 0 150px; pointer-events: none; }
+  .hero .wrap > * { pointer-events: auto; }
+  .brand { display: flex; align-items: center; gap: 14px; font-size: 22px; font-weight: 600; letter-spacing: -0.2px; }
+  .brand img { width: 48px; height: 48px; }
+  h1 { font-size: clamp(38px, 6vw, 62px); line-height: 1.08; letter-spacing: -1.5px; margin: 24px 0 18px; max-width: 12.5em; text-wrap: balance; }
+  h1 em, h2 em { font-style: normal; color: var(--coral); }
+  .lede { font-size: clamp(18px, 2vw, 20px); color: #d3dbe1; max-width: 32em; margin: 0 0 30px; }
+  .cta { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+  .btn { display: inline-flex; align-items: center; gap: 10px; padding: 13px 22px; border-radius: 12px; font-weight: 600;
+         text-decoration: none; font-size: 17px; transition: transform 0.15s, background 0.15s; }
+  .btn:hover { transform: translateY(-1px); }
+  .btn.primary { background: var(--coral); color: #2a0d04; }
+  .btn.primary:hover { background: var(--coral-2); }
+  .btn.ghost { color: #fff; border: 1px solid rgba(255, 255, 255, 0.28); background: rgba(9, 12, 15, 0.35); }
+  .btn.ghost:hover { background: rgba(255, 255, 255, 0.08); }
+  .btn svg { width: 20px; height: 20px; }
+  .snippet { margin: 30px 0 0; max-width: 520px; background: rgba(9, 12, 15, 0.72); border: 1px solid var(--line); border-radius: 12px;
+             padding: 14px 18px; backdrop-filter: blur(8px); overflow-x: auto; }
+
+  /* Live loading, on the hero's own viewer. */
+  .live { position: absolute; left: 0; right: 0; bottom: 26px; z-index: 1; }
+  .live .wrap { padding: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+  .live .label { font-size: 14px; color: var(--muted); }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chips button { font: inherit; font-size: 14px; color: #eef3f6; background: rgba(9, 12, 15, 0.6); border: 1px solid rgba(255, 255, 255, 0.22);
+                  border-radius: 999px; padding: 6px 14px; cursor: pointer; backdrop-filter: blur(6px); }
+  .chips button:hover:not(:disabled) { border-color: var(--coral); }
+  .chips button[aria-pressed="true"] { background: var(--coral); border-color: var(--coral); color: #2a0d04; }
+  .chips button:disabled { cursor: progress; }
+  .status { flex-basis: 100%; min-height: 1.6em; font-size: 14px; color: #d3dbe1; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8); }
+  .status code { background: rgba(255, 122, 89, 0.2); color: var(--coral-2); }
+  .meter { display: inline-block; vertical-align: middle; width: 140px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.18);
+           margin-right: 10px; overflow: hidden; }
+  .meter i { display: block; height: 100%; width: 0; background: var(--coral); transition: width 0.15s; }
+
+  section { padding: 92px 0; }
+  section + section { border-top: 1px solid var(--line); }
+  h2 { font-size: clamp(28px, 4vw, 40px); letter-spacing: -0.8px; line-height: 1.15; margin: 0 0 14px; }
+  h3 { margin: 0 0 8px; font-size: 20px; letter-spacing: -0.2px; }
+  .intro { color: var(--muted); font-size: 19px; max-width: 42em; margin: 0 0 40px; }
+
+  /* Code */
+  pre { margin: 0; color: #dfe6eb; white-space: pre; }
+  .code { background: var(--ink-3); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; overflow-x: auto; }
+  .k { color: var(--coral-2); } .s { color: var(--mint); } .c { color: #6c7a86; font-style: italic; } .n { color: var(--gold); } .f { color: var(--sky); }
+
+  /* Notice */
+  .notice { display: grid; grid-template-columns: auto 1fr; gap: 22px; align-items: start; background: rgba(255, 212, 121, 0.06);
+            border: 1px solid rgba(255, 212, 121, 0.28); border-radius: 16px; padding: 26px 28px; }
+  .notice svg { width: 30px; height: 30px; color: var(--gold); margin-top: 3px; }
+  .notice h3 { color: var(--gold); }
+  .notice p { margin: 0 0 10px; color: #d6dbe0; }
+  .notice p:last-child { margin: 0; }
+
+  /* Loaders */
+  .loaders { display: grid; gap: 18px; }
+  .loader { background: var(--ink-2); border: 1px solid var(--line); border-radius: 16px; padding: 26px 28px;
+            display: grid; grid-template-columns: 1fr 1.1fr; gap: 14px 36px; align-items: center; }
+  .loader > div:first-child { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+  .loader h3 { margin: 0; }
+  .loader p { margin: 0; color: var(--muted); font-size: 16px; }
+  .loader .code { padding: 14px 18px; min-width: 0; }
+  .tag { font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--coral);
+         background: rgba(255, 122, 89, 0.12); border-radius: 999px; padding: 3px 10px; }
+
+  /* Start */
+  .start { display: grid; grid-template-columns: 0.85fr 1.15fr; gap: 48px; align-items: start; }
+  .start ol { margin: 0; padding-left: 1.2em; color: #cfd7dd; }
+  .start li { margin-bottom: 14px; }
+  .start li::marker { color: var(--coral); font-weight: 700; }
+
+  /* Robustness */
+  .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+  .feature { background: var(--ink-2); border: 1px solid var(--line); border-radius: 16px; padding: 26px; }
+  .feature .ico { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; margin-bottom: 16px;
+                  background: rgba(255, 122, 89, 0.13); color: var(--coral); }
+  .feature .ico svg { width: 22px; height: 22px; }
+  .feature p { margin: 0; color: var(--muted); font-size: 16px; }
+
+  /* Errors */
+  .errors { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; align-items: start; }
+  table { width: 100%; border-collapse: collapse; }
+  td { padding: 11px 0; border-bottom: 1px solid var(--line); vertical-align: top; color: #cfd7dd; font-size: 15.5px; }
+  td:first-child { white-space: nowrap; padding-right: 18px; }
+  td:first-child code { color: var(--coral-2); }
+
+  /* Examples */
+  .examples { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .examples a { display: block; padding: 18px 20px; border: 1px solid var(--line); border-radius: 14px; background: var(--ink-2);
+                color: inherit; text-decoration: none; transition: border-color 0.15s, transform 0.15s; }
+  .examples a:hover { border-color: var(--coral); transform: translateY(-1px); }
+  .examples strong { display: block; font-size: 17px; margin-bottom: 4px; }
+  .examples span { font-size: 14px; color: var(--muted); }
+
+  .credit { color: #cfd7dd; max-width: 46em; }
+  footer { border-top: 1px solid var(--line); padding: 34px 0 48px; color: var(--muted); font-size: 14px; }
+  footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 28px; justify-content: space-between; }
+  footer nav { display: flex; flex-wrap: wrap; gap: 22px; }
+  footer a { color: var(--muted); text-decoration: none; }
+  footer a:hover { color: var(--text); }
+
+  @media (max-width: 900px) {
+    .loader, .start, .errors { grid-template-columns: 1fr; gap: 28px; }
+    .examples { grid-template-columns: 1fr; }
+    .hero::after { background: linear-gradient(0deg, var(--ink) 0%, rgba(9, 12, 15, 0.82) 45%, rgba(9, 12, 15, 0.55) 100%); }
+    .hero .wrap { padding-bottom: 190px; }
+    section { padding: 72px 0; }
+  }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .btn, .examples a { transition: none; } }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <canvas id="hero" aria-label="A 360° Street View panorama. Drag to look around."></canvas>
+  <div class="wrap">
+    <div class="brand"><img src="site/icon.svg" alt="">PanomNom.js</div>
+    <h1>Street View panoramas, <em>as one canvas.</em></h1>
+    <p class="lede">A small JavaScript library that downloads Google Street View panoramas, photo spheres and depth maps, and stitches the tiles into a single equirectangular image, in the browser.</p>
+    <div class="cta">
+      <a class="btn primary" href="#examples">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18"/></svg>
+        See the examples</a>
+      <a class="btn ghost" href="https://github.com/spite/PanomNom.js">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.9 1.52 2.34 1.08 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.64 0 0 .84-.27 2.75 1.02a9.58 9.58 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.37.2 2.39.1 2.64.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0 0 12 2Z"/></svg>
+        Source on GitHub</a>
+    </div>
+    <div class="snippet"><pre data-lang="js">const loader = new GoogleStreetViewLoader();
+await loader.load(panoId, 3);
+document.body.append(loader.canvas); // 4096 × 2048</pre></div>
+  </div>
+  <div class="live">
+    <div class="wrap">
+      <span class="label">Load one live with PanomNom:</span>
+      <div class="chips" id="places"></div>
+      <div class="status" id="status" role="status" aria-live="polite">Sydney Opera House · Imagery © Google · drag to look around</div>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section id="notice">
+    <div class="wrap">
+      <div class="notice">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
+        <div>
+          <h3>A toy, not infrastructure</h3>
+          <p>PanomNom reads undocumented Google endpoints that are not part of any public API. They can change or disappear without notice, coverage varies by panorama, and using them is likely contrary to the Google Maps Platform Terms of Service.</p>
+          <p>For anything that has to keep working, use Google's supported <a href="https://developers.google.com/maps/documentation/tile/streetview">Map Tiles API</a>, which serves Street View tiles and metadata with an API key. That's also why PanomNom isn't on npm.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="loaders">
+    <div class="wrap">
+      <h2>Three loaders, <em>one shape</em></h2>
+      <p class="intro">Each loader takes an id and a zoom level, reports progress, and resolves once the panorama is stitched. A loader can be reused, and a new load cancels the one still running.</p>
+      <div class="loaders">
+        <div class="loader">
+          <div>
+            <span class="tag">Street View</span>
+            <h3>GoogleStreetViewLoader</h3>
+            <p>Official Street View imagery, from zoom 0 (512 px) up to 16384 × 8192. Works with or without the Maps JavaScript API.</p>
+          </div>
+          <div class="code"><pre data-lang="js">const sv = new GoogleStreetViewLoader();
+sv.onProgress((p) => console.log(`${p}%`));
+await sv.load(panoId, 5);
+sv.canvas; // 16384 × 8192</pre></div>
+        </div>
+        <div class="loader">
+          <div>
+            <span class="tag">Photo spheres</span>
+            <h3>GooglePhotoSphereLoader</h3>
+            <p>Photo spheres people share on Google Maps, old (<code>AF1Qip…</code>) and new (<code>CIHM0…</code>), from an id or a Maps URL.</p>
+          </div>
+          <div class="code"><pre data-lang="js">const ps = new GooglePhotoSphereLoader();
+await ps.loadFromURL(mapsURL, 3);
+const { author, copyright } = ps.metadata;</pre></div>
+        </div>
+        <div class="loader">
+          <div>
+            <span class="tag">Depth</span>
+            <h3>GoogleStreetViewDepthLoader</h3>
+            <p>The depth Google stores with a Street View panorama, decoded into distances in metres. The sky is <code>Infinity</code>.</p>
+          </div>
+          <div class="code"><pre data-lang="js">const depth = new GoogleStreetViewDepthLoader();
+const { width, height, depthMap } =
+  await depth.load(panoId);</pre></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="start">
+    <div class="wrap start">
+      <div>
+        <h2>Get <em>started</em></h2>
+        <ol>
+          <li>Copy <a href="build/PanomNom.module.js"><code>build/PanomNom.module.js</code></a> into your project, or add the repository as a git dependency. It's an ES module with no dependencies.</li>
+          <li>Optionally, include the Maps JavaScript API. Looking up panoramas by location needs it, and the Street View loader uses it when it's there.</li>
+          <li>Find a panorama id from a Maps URL or a location, load it, and use <code>loader.canvas</code>.</li>
+        </ol>
+        <p class="intro" style="font-size: 16px; margin: 18px 0 0">Ids from Maps URLs, locations and the Maps API all work, and <code>decodePanoId</code> tells you whether an id is a Street View panorama or a photo sphere.</p>
+      </div>
+      <div class="code"><pre data-lang="js">import {
+  GoogleStreetViewLoader,
+  getIdFromURL,
+  getIdByLocation,
+  ErrorCodes,
+} from "./PanomNom.module.js";
+
+// From a Google Maps address...
+const id = getIdFromURL(mapsURL);
+
+// ...or the panorama nearest a point (needs the Maps API).
+const { data } = await getIdByLocation(51.5316, -0.1251);
+
+const loader = new GoogleStreetViewLoader({ concurrency: 4 });
+try {
+  await loader.load(data.location.pano, 3);
+  document.body.append(loader.canvas);
+} catch (e) {
+  if (e.code === ErrorCodes.RATE_LIMITED) {
+    // Google is throttling: wait before trying again.
+  }
+}</pre></div>
+    </div>
+  </section>
+
+  <section id="robust">
+    <div class="wrap">
+      <h2>Built for <em>endpoints that misbehave</em></h2>
+      <p class="intro">Undocumented endpoints fail in creative ways. PanomNom expects that, and tells you what went wrong.</p>
+      <div class="features">
+        <div class="feature"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></div>
+          <h3>Retries, politely</h3><p>Tiles load 6 at a time and are retried after a dropped connection or a server error. A throttled request waits out a short <code>Retry-After</code> and never hammers the limiter.</p></div>
+        <div class="feature"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/><path d="M9 2h6"/></svg></div>
+          <h3>Never hangs</h3><p>A stalled request is abandoned after 30 seconds and retried, so a dead connection fails the load instead of leaving it pending. Set <code>timeout</code> to change it.</p></div>
+        <div class="feature"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m15 9-6 6M9 9l6 6"/></svg></div>
+          <h3>Cancellable</h3><p>Starting a new load cancels the previous one, and <code>cancel()</code> stops it outright, so two panoramas never mix on one canvas.</p></div>
+        <div class="feature"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h4M7 14h7"/></svg></div>
+          <h3>Canvas-safe sizes</h3><p>A zoom level too large for a browser canvas is refused before a single tile is fetched, rather than failing at the very end.</p></div>
+        <div class="feature"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2Z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></svg></div>
+          <h3>Reads Maps URLs</h3><p>Street View and photo sphere URLs, old <code>panoid=</code> links, and place pages where the panorama id sits next to a place's own id.</p></div>
+        <div class="feature"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></div>
+          <h3>Tested</h3><p>A unit test suite with a fake network, plus integration tests against the live endpoints that catch it when Google changes something.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="errors">
+    <div class="wrap errors">
+      <div>
+        <h2>Errors <em>you can branch on</em></h2>
+        <p class="intro" style="margin-bottom: 24px">Everything rejects with a <code>PanomNomError</code> carrying a <code>code</code>, so you can tell a throttled request from a missing panorama without matching on message strings.</p>
+        <div class="code"><pre data-lang="js">import { ErrorCodes } from "./PanomNom.module.js";
+
+try {
+  await loader.load(id, 5);
+} catch (e) {
+  if (e.code === ErrorCodes.INVALID_ZOOM) {
+    await loader.load(id, 4);
+  }
+}</pre></div>
+      </div>
+      <table>
+        <tr><td><code>NO_PANO_ID</code></td><td>No panorama id in the URL.</td></tr>
+        <tr><td><code>ZERO_RESULTS</code></td><td>No panorama for that id or location.</td></tr>
+        <tr><td><code>NO_IMAGE</code></td><td>A tile failed to load, or stalled past the timeout.</td></tr>
+        <tr><td><code>RATE_LIMITED</code></td><td>Google is throttling requests.</td></tr>
+        <tr><td><code>BAD_METADATA</code></td><td>The metadata wasn't in the expected shape.</td></tr>
+        <tr><td><code>NETWORK</code></td><td>A metadata request never reached Google, or stalled.</td></tr>
+        <tr><td><code>CANCELLED</code></td><td>Superseded by another load, or <code>cancel()</code> was called.</td></tr>
+        <tr><td><code>INVALID_ZOOM</code></td><td>That zoom level doesn't exist here, or is too large for a canvas.</td></tr>
+        <tr><td><code>NEEDS_MAPS_URL</code></td><td>A newer photo sphere that has to be loaded from its Maps URL.</td></tr>
+      </table>
+    </div>
+  </section>
+
+  <section id="examples">
+    <div class="wrap">
+      <h2>Examples</h2>
+      <p class="intro">Each one loads a panorama with the library and shows it in 360°, flat, or as a download.</p>
+      <div class="examples">
+        <a href="examples/basic/sv-panoid.html"><strong>Street View from an id</strong><span>GoogleStreetViewLoader.load</span></a>
+        <a href="examples/basic/sv-location.html"><strong>Street View from a location</strong><span>getIdByLocation, with a map to click</span></a>
+        <a href="examples/basic/sv-url.html"><strong>Street View from a Maps URL</strong><span>getIdFromURL</span></a>
+        <a href="examples/basic/sv-depth.html"><strong>Street View depth</strong><span>GoogleStreetViewDepthLoader, in 3D</span></a>
+        <a href="examples/basic/ps-panoid.html"><strong>Photo sphere from an id</strong><span>GooglePhotoSphereLoader.load</span></a>
+        <a href="examples/basic/ps-url.html"><strong>Photo sphere from a Maps URL</strong><span>GooglePhotoSphereLoader.loadFromURL</span></a>
+        <a href="examples/basic/bundle.html"><strong>Using the built bundle</strong><span>build/PanomNom.module.js</span></a>
+        <a href="https://spite.github.io/FloatingShinyKnot/"><strong>Floating Shiny Knot</strong><span>A complete example, with a map and more</span></a>
+        <a href="https://spite.github.io/pano-fetch/"><strong>Pano fetch</strong><span>A Chrome extension built on PanomNom</span></a>
+      </div>
+    </div>
+  </section>
+
+  <section id="credit">
+    <div class="wrap">
+      <h2>Credit <em>the imagery</em></h2>
+      <p class="credit"><code>loader.metadata.copyright</code> holds the copyright notice for the panorama you loaded, and photo spheres also carry <code>author</code> and <code>authorURL</code>, since they're often shot by members of the public. Show them wherever you show the image, as the live loader at the top of this page does.</p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>PanomNom.js by <a href="https://www.clicktorelease.com">Jaume Sanchez</a> · MIT licence · successor to <a href="https://github.com/spite/GSVPano.js">GSVPano.js</a></span>
+    <nav><a href="https://github.com/spite/PanomNom.js">GitHub</a><a href="https://github.com/spite/PanomNom.js#readme">Documentation</a><a href="https://github.com/spite/PanomNom.js/issues">Report an issue</a></nav>
+  </div>
+</footer>
+
+<script type="module">
+import { createPanoView } from "./site/pano-view.js";
+import { GoogleStreetViewLoader } from "./build/PanomNom.module.js";
+
+// Minimal highlighting for the snippets: comments, strings, keywords, numbers, calls.
+const KEYWORDS = /^(const|let|await|async|import|from|new|try|catch|if|return|export)$/;
+for (const pre of document.querySelectorAll("pre[data-lang]")) {
+  const src = pre.textContent;
+  const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  pre.innerHTML = src.replace(/(\/\/[^\n]*)|("[^"\n]*"|`[^`\n]*`)|\b(\d[\d.]*)\b|\b([A-Za-z_$][\w$]*)(?=\s*\()|\b([A-Za-z_$][\w$]*)\b|([^"`/\w]+|\/)/g,
+    (m, comment, str, num, call, word, other) => {
+      if (comment) return `<span class="c">${esc(comment)}</span>`;
+      if (str) return `<span class="s">${esc(str)}</span>`;
+      if (num) return `<span class="n">${num}</span>`;
+      if (call) return KEYWORDS.test(call) ? `<span class="k">${call}</span>` : `<span class="f">${call}</span>`;
+      if (word) return KEYWORDS.test(word) ? `<span class="k">${word}</span>` : word;
+      return esc(other);
+    });
+}
+
+// Street View panoramas to load live: [id, name].
+const PLACES = [
+  ["ywskIOsAFskiKHt5fwIUWA", "Times Square"],
+  ["Y6QmZI-mQsESy8rfUxECCA", "Eiffel Tower"],
+  ["31kMblUiNIsRaFncGLjzYA", "Sagrada Família"],
+  ["ZtoPENLuyS3jxl5XfAieTw", "Machu Picchu"],
+  ["DcQibuoY3yH3B_j8GHDMgw", "Petra"],
+  ["V9Rj0nXkFLHvUFpZcgePKw", "Piazza San Marco"],
+];
+
+const hero = document.getElementById("hero");
+const status = document.getElementById("status");
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const view = { yaw: -110, pitch: 6, fov: 80, fade: 1 };
+const pano = createPanoView(hero, { scale: Math.min(devicePixelRatio, 1.5) });
+let dirty = true;
+
+if (pano) {
+  const first = new Image();
+  first.src = "site/hero.webp";
+  first.addEventListener("load", () => {
+    pano.setImage(first);
+    dirty = true;
+  }, { once: true });
+
+  let visible = true, drag = null, idle = 0;
+  new IntersectionObserver(([e]) => {
+    visible = e.isIntersecting;
+    dirty = true;
+  }).observe(hero);
+  addEventListener("resize", () => (dirty = true));
+
+  hero.addEventListener("pointerdown", (e) => {
+    drag = { x: e.clientX, y: e.clientY, yaw: view.yaw, pitch: view.pitch };
+    hero.setPointerCapture(e.pointerId);
+    hero.classList.add("dragging");
+  });
+  hero.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    const degPerPx = view.fov / hero.clientHeight;
+    view.yaw = drag.yaw - (e.clientX - drag.x) * degPerPx;
+    view.pitch = Math.max(-80, Math.min(80, drag.pitch + (e.clientY - drag.y) * degPerPx));
+    dirty = true;
+  });
+  const release = () => {
+    drag = null;
+    idle = performance.now();
+    hero.classList.remove("dragging");
+  };
+  hero.addEventListener("pointerup", release);
+  hero.addEventListener("pointercancel", release);
+
+  let last = performance.now();
+  const frame = (now) => {
+    const dt = Math.min(100, now - last);
+    last = now;
+    // Turns slowly on its own, and waits a few seconds after a drag before carrying on.
+    if (!still && !drag && now - idle > 3000) {
+      view.yaw += dt * 0.004;
+      dirty = true;
+    }
+    if (dirty && visible && !document.hidden) {
+      pano.draw(view);
+      dirty = false;
+    }
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+
+// The Maps API is only fetched on the first live load: the Street View loader uses it to find the tiles.
+let mapsReady;
+function loadMaps() {
+  mapsReady ??= new Promise((resolve, reject) => {
+    window.__panomnomMaps = resolve;
+    const s = document.createElement("script");
+    s.src = "https://maps.google.com/maps/api/js?callback=__panomnomMaps";
+    s.onerror = () => reject(Object.assign(new Error("Could not load the Maps API"), { code: "NETWORK" }));
+    document.head.append(s);
+  });
+  return mapsReady;
+}
+
+const MESSAGES = {
+  RATE_LIMITED: "Google is throttling requests. Wait a few minutes and try again.",
+  NETWORK: "Couldn't reach Google.",
+  NO_IMAGE: "Part of the panorama failed to download.",
+  BAD_METADATA: "Google didn't describe this panorama the way PanomNom expects.",
+  ZERO_RESULTS: "Google has no panorama for that id any more.",
+};
+
+const loader = new GoogleStreetViewLoader();
+const meter = document.createElement("span");
+meter.className = "meter";
+meter.innerHTML = "<i></i>";
+loader.onProgress((p) => (meter.firstChild.style.width = `${p}%`));
+
+const chips = document.getElementById("places");
+for (const [id, name] of PLACES) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = name;
+  b.setAttribute("aria-pressed", "false");
+  b.addEventListener("click", () => loadPlace(b, id, name));
+  chips.append(b);
+}
+
+async function loadPlace(button, id, name) {
+  if (!pano) {
+    status.textContent = "This browser can't show the 360° view (it needs WebGL 2).";
+    return;
+  }
+  for (const b of chips.children) b.setAttribute("aria-pressed", String(b === button));
+  meter.firstChild.style.width = "0";
+  status.replaceChildren(meter, `Loading ${name}…`);
+  const started = performance.now();
+  try {
+    await loadMaps();
+    await loader.load(id, 3);
+    pano.setImage(loader.canvas);
+    dirty = true;
+    const seconds = ((performance.now() - started) / 1000).toFixed(1);
+    const { width, height } = loader.canvas;
+    status.textContent = `${name} · ${width} × ${height}, stitched in ${seconds} s · Imagery ${loader.metadata.copyright || "© Google"}`;
+  } catch (e) {
+    if (e.code === "CANCELLED") return;
+    const code = document.createElement("code");
+    code.textContent = e.code || "ERROR";
+    status.replaceChildren(code, " ", MESSAGES[e.code] || "That panorama didn't load.");
+    console.error(e);
+  }
+}
+</script>
+</body>
+</html>
